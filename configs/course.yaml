@@ -1,0 +1,31 @@
+data:
+  start: 2004-07-01            # enough history for the first test day in January 2010
+  end: 2026-10-09
+  cache_dir: data/raw
+
+universe:
+  min_history_days: 252        # a return on each of the last 252 trading days
+  liquidity_window: 60
+  min_median_dollar_volume: 5000000.0
+
+factors:
+  K: 5
+  corr_window: 252
+  loading_window: 60
+  winsor_mad: 5.0              # loadings winsorised at 5 median absolute deviations
+
+signal:
+  L: 30                        # days of residuals in one OU window
+
+ou:
+  max_reversion_time_frac: 0.5 # speed filter: 1/kappa <= 0.5 L
+  gpz_threshold: 1.25          # threshold rule: |s| above this ...
+  gpz_min_r2: 0.25             # ... and AR(1) R^2 above this
+  null_sim_paths: 200000
+
+walkforward:
+  first_test_date: 2010-01-04
+
+costs:
+  borrow_annual: 0.005
+  sensitivity_bps: [0.0, 2.0, 5.0, 10.0, 20.0]

@@ -1,0 +1,146 @@
+---
+title: "Do the residuals of a factor model of S&P 500 stocks mean-revert?"
+subtitle: "BIOS 611 final project"
+lang: en
+---
+
+# Problem
+
+Stocks move together. Much of a stock's daily return is its share of a few common
+movements, such as the market as a whole or its industry. A factor model estimates those
+movements and leaves each stock a remainder, called the residual. Statistical arbitrage
+(Avellaneda and Lee, 2010) rests on the claim that a stock which has drifted away from
+what its factors explain drifts back within a week or two. The running sum of its
+residuals would then revert to a mean, and buying the stocks whose residuals have summed
+to a loss while selling those that have summed to a gain would earn money. This report
+uses daily S&P 500 data from 2010 to 2026 to ask three questions. What are the common
+movements that principal component analysis finds? Do the summed residuals revert any
+faster than pure noise appears to under the same estimator? Does a rule that trades
+against them earn anything before and after trading costs?
+
+# Data
+
+Wikipedia's list of S&P 500 companies gives today's members and their sectors, and its log
+of changes lets membership be rebuilt for every past day. Daily adjusted prices and volumes
+come from Yahoo Finance for every ticker that was ever a member, from {{data.first_date}}
+to {{data.last_date}}. On each day the universe is the members with a return on each of
+the last {{data.universe_rule.min_history_days}} trading days and a median daily dollar
+volume of at least {{data.universe_rule.min_median_dollar_volume_millions:.0f}} million
+dollars over the last {{data.universe_rule.liquidity_window}}; it grows from
+{{data.universe_from_2010.min}} stocks to {{data.universe_last_day.size}}. Results are
+reported from {{fig1.report_start}}, and the earlier days serve as the first estimation
+windows. The data have one serious flaw. Yahoo serves almost no stock that has stopped
+trading, so only {{data.tickers_with_rows}} of the {{data.tickers_requested}} tickers have
+prices, and on the first day of the report period only
+{{data.members_priced.2010.share:.0%}} of the index's members are present. The sample is
+tilted toward survivors, whose falls were followed by recoveries, and that flatters any
+measure of reversion.
+
+# Methods
+
+On each day $t$ the correlation matrix of the last 252 daily returns of the $N_t$ universe
+stocks is decomposed into principal components. Its eigenvalues are compared with the
+Marchenko–Pastur edge $(1+\sqrt{N_t/252})^2$, the largest eigenvalue that uncorrelated
+returns would produce. The first $K = 5$ components define factor portfolios with weights
+$\lambda_{j,k,t}$, and each stock's loadings $\beta_{i,k,t}$ are the coefficients of a
+regression of its last 60 returns on the factor returns. The components are compared with
+industry sectors by k-means clustering of the loadings, scored by the adjusted Rand index
+against a permutation null. The residual is computed one day out of sample, with
+everything estimated the day before:
+
+$$
+\epsilon_{i,t+1} \;=\; r_{i,t+1} \;-\; \sum_{k=1}^{5} \beta_{i,k,t}\, F_{k,t+1},
+\qquad F_{k,t+1} = \sum_{j} \lambda_{j,k,t}\, r_{j,t+1}.
+$$
+
+For each stock and day the last 30 residuals are summed into a path
+$X_0 = 0, X_1, \dots, X_{30}$ and a first-order autoregression
+$X_{l+1} = a + b\,X_l + \xi_{l+1}$ is fitted. If the path is an Ornstein–Uhlenbeck
+process, a deviation from its mean $\mu = a/(1-b)$ has half-life $\ln 2/(-\ln b)$ days,
+and the literature (Guijarro-Ordonez, Pelger and Zanotti) keeps a fit when $0 < b < 1$
+and $-1/\ln b \le 15$ days. This
+autoregression leans toward finding reversion in short windows, so each statistic is set
+beside the same statistic on simulated random walks, on the residuals in shuffled order
+and on simulated processes with a known half-life. Two rules turn the fits into a book of
+stock weights whose long and short positions sum to one dollar; the book decided at the
+close of day $t$ earns the returns of day $t+1$. The reversal rule holds each stock in
+proportion to minus its summed residual, scaled by its volatility and centred across
+stocks. The threshold rule sells a stock's residual when its s-score
+$s = (X_{30}-\mu)/\sigma_{eq}$, with $\sigma_{eq} = \mathrm{sd}(\xi)/\sqrt{1-b^2}$, is
+above 1.25 and buys it below −1.25, where the fit's $R^2$ exceeds 0.25. Costs are a fee
+per dollar traded, in basis points (hundredths of a percent), plus a borrow fee of 0.5% a
+year on short positions. Sharpe ratios are annualised and carry 95% intervals from a
+stationary bootstrap.
+
+# Results
+
+![**Figure 1.** (a) Eigenvalues of the 252-day correlation matrix on the first and last day of the report period, with each day's noise edge (dashed). (b) Share of total variance carried by the first component and by the first five. (c) Number of eigenvalues above the noise edge; the model uses five.](../figures/fig1_spectrum.png)
+
+The first component, the market, carries {{fig1.share_pc1_mean:.0%}} of the variance on
+average and the first five carry {{fig1.share_top5_mean:.0%}} (panel b). A median of
+{{fig1.n_above_edge_median}} eigenvalues lie above the noise edge, and the fifth does on
+{{fig1.frac_days_ev5_above_edge:.0%}} of days (panel c). Five factors is a reasonable
+choice but not a sharp one, because the spectrum has no gap after the fifth eigenvalue. It
+is only {{fig1.first_ratio_ev5_ev6:.2f}} times the sixth on the first day and
+{{fig1.last_ratio_ev5_ev6:.2f}} times on the last.
+
+![**Figure 2.** On the last day of the sample. (a) Each sector's average loading on the five components, in standard deviations across stocks. (b) Stocks grouped by k-means on their loadings on components 2 to 5, against their sector; each row shows where a sector's stocks went.](../figures/fig2_clusters.png)
+
+Clustering the stocks into {{fig2.k}} groups, as many as there are sectors, agrees with
+the sector labels far more than chance but far from fully. The adjusted Rand index is
+{{fig2.ari:.2f}}, against less than {{fig2.ari_null_p99:.3f}} in 99% of
+{{fig2.n_permutations:,}} shuffles of the labels. {{fig2.most_recoverable_1}} and
+{{fig2.most_recoverable_2}} are recovered almost whole
+({{fig2.most_recoverable_1_purity:.0%}} and {{fig2.most_recoverable_2_purity:.0%}} of
+their stocks in one cluster), while the largest cluster of {{fig2.least_recoverable_1}}
+holds only {{fig2.least_recoverable_1_purity:.0%}} of its stocks. The components carry
+industry structure, but they are not the sectors.
+
+![**Figure 3.** The autoregression fitted to every 30-day window of summed residuals (blue), to simulated random walks (grey), to the same residuals in shuffled order (orange) and to simulated mean-reverting processes with a known half-life (green). (a) Estimated half-lives. (b) Estimated slope $b$. (c, d) Share of windows passing the two filters used in the literature.](../figures/fig3_halflife.png)
+
+This is the central result. The estimator reports a median half-life of
+{{fig3.data_half_life_median:.1f}} days for the data, which looks like fast mean
+reversion, but it reports {{fig3.rw_half_life_median:.1f}} days for simulated random
+walks, which do not revert at all (panel a). {{fig3.data_pass_speed:.1%}} of the data's
+windows pass the filter, against {{fig3.rw_pass_speed:.1%}} of the random walks' and
+{{fig3.ou10_pass_speed:.0%}} for a process with a true half-life of 10 days (panel c). The
+data's median slope is below that of their own shuffled windows in
+{{fig3.n_years_data_median_below_shuffled}} of {{fig3.n_years}} years, a faint lean toward
+reversion, but nothing like a half-life of one to two weeks can be seen in a 30-day
+window.
+
+![**Figure 4.** (a, b) Running sum of each rule's daily returns on a one-dollar book, before costs and after a fee of 5 and of 10 basis points per dollar traded. (c) Each rule's Sharpe ratio as the fee rises; the dots at the left are the Sharpe ratios before any cost, with 95% bootstrap intervals.](../figures/fig4_returns.png)
+
+Before costs the reversal rule earns {{fig4.reversal_mean_gross_annual:.1%}} a year with a
+Sharpe ratio of {{fig4.reversal_sharpe_gross:.2f}} (95% interval
+{{fig4.reversal_sharpe_gross_ci_lo:.2f}} to {{fig4.reversal_sharpe_gross_ci_hi:.2f}}). The
+threshold rule, which relies on the fitted quantities that Figure 3 showed to be noise,
+earns nothing that can be told from zero ({{fig4.threshold_sharpe_gross:.2f}}, interval
+{{fig4.threshold_sharpe_gross_ci_lo:.2f}} to {{fig4.threshold_sharpe_gross_ci_hi:.2f}}).
+The reversal rule trades {{fig4.reversal_mean_turnover_charged:.0%}} of its book every
+day, so its profit is used up at a fee of {{fig4.reversal_breakeven_bps:.1f}} basis points
+per dollar traded (panel c). At 5 basis points its Sharpe ratio is
+{{fig4.reversal_sharpe_net_5:.2f}} ({{fig4.reversal_sharpe_net_5_ci_lo:.2f}} to
+{{fig4.reversal_sharpe_net_5_ci_hi:.2f}}).
+
+# Conclusion
+
+The principal components of S&P 500 returns are a market factor and a few industry
+contrasts, and keeping five of them is defensible but arbitrary. The summed residuals of
+that model do not show the mean reversion the standard estimator seems to find. The
+estimator gives the same answer on random walks, and only the comparison with simulated
+data reveals it. Some reversion does exist, since a rule that ranks stocks by their summed
+residuals earns a modest return before costs, but at a fee of 5 basis points nothing that
+can be told from zero is left. Two limits of the data may also flatter the return before costs. The stocks that stopped
+trading are missing, and the rule trades at the same closing price its signal was computed
+from (traded one day later, its Sharpe ratio before costs falls to
+{{fig4.reversal_sharpe_gross_delay1:.2f}}). The habit I take from the project is to run
+every estimator on data with nothing in it before believing what it says about real data.
+
+# References
+
+Avellaneda, M. and Lee, J.-H. (2010). Statistical arbitrage in the US equities market.
+Quantitative Finance 10(7), 761–782.
+
+Guijarro-Ordonez, J., Pelger, M. and Zanotti, G. Deep learning statistical arbitrage.
+arXiv:2106.04028.
